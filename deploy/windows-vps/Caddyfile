@@ -9,7 +9,8 @@
 	auto_https off
 }
 
-{$TM_WEB_ADDR:127.0.0.1:3000} {
+# Explicit http:// — without a scheme Caddy serves any port but 80 over TLS.
+http://{$TM_WEB_ADDR:127.0.0.1:3000} {
 	encode gzip
 
 	request_body {

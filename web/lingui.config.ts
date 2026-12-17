@@ -1,7 +1,7 @@
 import { defineConfig } from "@lingui/cli";
 
 export default defineConfig({
-  locales: ["en", "zh-HK", "ja", "ko"],
+  locales: ["en", "zh-HK", "ja", "ko", "pt-BR"],
   sourceLocale: "en",
   compileNamespace: "es",
   catalogs: [

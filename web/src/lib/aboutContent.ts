@@ -543,6 +543,126 @@ const ABOUT: Record<AppLocale, AboutContent> = {
       background_jobs: "백그라운드 작업",
     },
   },
+  "pt-BR": {
+    tagline: "Diário de trading auto-hospedado",
+    intro:
+      "TraderMemos é um diário de desempenho de código aberto para traders ativos. Seus trades, prints e análises ficam em uma infraestrutura que você controla — sem dependência de SaaS e sem mineração de dados.",
+    featuresTitle: "O que você ganha",
+    features: [
+      {
+        title: "Início e patrimônio",
+        description:
+          "Estatísticas em bento assimétrico, destaque do P&L, curva de capital em degraus e filtros por sessão.",
+      },
+      {
+        title: "Registro e detalhe dos trades",
+        description:
+          "Tabela virtualizada, detalhe por execução, tags, setups, notas do diário e prints anexados.",
+      },
+      {
+        title: "Calendário de P&L",
+        description:
+          "Calendário em mapa de calor com P&L realizado por dia, número de trades, detalhamento e linha do tempo de eventos macroeconômicos.",
+      },
+      {
+        title: "Relatórios e playbook",
+        description:
+          "Taxa de acerto, expectativa, desempenho por setup, excursões MAE/MFE, análise de comportamento e um playbook de estratégias vinculado.",
+      },
+      {
+        title: "Importação e ferramentas",
+        description:
+          "Importação de CSV, sincronização automática com IBKR Flex, calculadora de tamanho de posição, regras de risco e livro-caixa por conta.",
+      },
+      {
+        title: "IA (opcional)",
+        description:
+          "Extração de execuções a partir de prints e coach de trades via qualquer API compatível com OpenAI — chaves guardadas apenas no servidor.",
+      },
+    ],
+    stackTitle: "Feito com",
+    stack: ["Go · Echo · SQLite / Postgres", "React · Vite+ · TanStack", "Tailwind · shadcn UI"],
+    linksTitle: "Recursos",
+    links: [
+      {
+        label: "Repositório no GitHub",
+        href: REPO_URL,
+        description: "Código-fonte, issues e releases.",
+      },
+      {
+        label: "Guia de fork e deploy",
+        href: `${REPO_URL}/blob/main/docs/fork-deploy.md`,
+        description: "Vercel, Cloudflare, Netlify ou Railway com um clique.",
+      },
+      {
+        label: "Como contribuir",
+        href: `${REPO_URL}/blob/main/CONTRIBUTING.md`,
+        description: "Ambiente local com make dev.",
+      },
+      {
+        label: "Design system",
+        href: `${REPO_URL}/blob/main/DESIGN.md`,
+        description: "shadcn — regras de tipografia, cores e layout.",
+      },
+    ],
+    philosophyTitle: "Por que auto-hospedar?",
+    philosophy:
+      "Diários na nuvem como TradeZella e TraderSync são bem-acabados — mas a sua vantagem está nos dados. O TraderMemos segue a mesma filosofia de projetos como Ghost, Umami e Plane: rode você mesmo, seja dono do banco de dados e estenda sem pedir permissão.",
+    licenseNote: "Código aberto. Rode com Docker, Railway ou no seu próprio VPS.",
+    developerTitle: "Desenvolvedor",
+    developerRole: "Criador e mantenedor",
+    developerGithubLabel: "Ver no GitHub",
+    apiTitle: "API do servidor",
+    apiDescription: "Conexão em tempo real com a API do TraderMemos usada por este app.",
+    apiBaseUrlLabel: "URL base da API",
+    apiHealthLabel: "Status",
+    apiVersionLabel: "Versão da API",
+    apiGoLabel: "Runtime Go",
+    apiWebVersionLabel: "Versão web",
+    apiStatusOk: "Conectado",
+    apiStatusError: "Inacessível",
+    apiStatusChecking: "Verificando…",
+    updatesTitle: "Atualizações",
+    updatesDescription:
+      "Verifique se há uma versão web mais nova (service worker) ou uma release publicada no GitHub.",
+    updateCurrentLabel: "Versão instalada",
+    updateLatestLabel: "Última release",
+    updateStatusLabel: "Status",
+    updateStatusCurrent: "Você está atualizado",
+    updateStatusAvailable: "Nova release disponível",
+    updateStatusSwReady: "Atualização pronta — recarregue para aplicar",
+    updateCheck: "Verificar atualizações",
+    updateChecking: "Verificando…",
+    updateReload: "Recarregar para atualizar",
+    updateViewRelease: "Ver release",
+    updateLastChecked: "Última verificação",
+    updateNeverChecked: "Ainda não verificado",
+    updateBannerTitle: "Atualização disponível",
+    updateBannerSw: "Uma nova versão do TraderMemos está pronta. Recarregue para aplicá-la.",
+    updateDismiss: "Dispensar",
+    updateReleaseTitle: "Notas da release",
+    updateReleasePublished: "Publicada",
+    updateWebBehind: "A interface web está atrás da última release",
+    updateApiBehind: "O servidor da API está atrás da última release",
+    updateBothBehind: "Web e API estão atrás da última release",
+    updateApiVersionLabel: "Versão da API",
+    updateApiUnreachable: "Não foi possível ler a versão da API",
+    updateNoticesLabel: "Avisos de atualização",
+    updateNoticesDetail:
+      "Mostra um aviso no canto quando houver uma versão mais nova. O status da atualização continua visível aqui de qualquer forma.",
+    updateMismatch: "As versões da web e da API não coincidem",
+    apiBuildTimeLabel: "Compilado em",
+    apiUptimeLabel: "Tempo no ar",
+    apiDbLabel: "Banco de dados",
+    apiFeaturesLabel: "Recursos do servidor",
+    featureNames: {
+      market_data: "Dados de mercado",
+      econ_calendar: "Calendário econômico",
+      ocr: "OCR",
+      coach: "Coach de IA",
+      background_jobs: "Tarefas em segundo plano",
+    },
+  },
 };
 
 export function aboutContent(locale: string): AboutContent {

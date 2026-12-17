@@ -7,7 +7,10 @@ param(
     [ValidateSet("api", "web")]
     [string]$Component = "api"
 )
-$ErrorActionPreference = "Stop"
+# Not "Stop": Windows PowerShell 5.1 turns every stderr line of a native
+# program into an error record, and both binaries log to stderr. cmd.exe does
+# the redirection so the logs are written as plain bytes.
+$ErrorActionPreference = "Continue"
 Set-Location -LiteralPath $PSScriptRoot
 
 if (Test-Path ".env") {
@@ -23,8 +26,8 @@ if (Test-Path ".env") {
 New-Item -ItemType Directory -Force -Path "data", "logs" | Out-Null
 
 if ($Component -eq "api") {
-    & ".\tradermemos-api.exe" *>> "logs\api.log"
+    cmd.exe /c "tradermemos-api.exe >> logs\api.log 2>&1"
 } else {
-    & ".\caddy.exe" run --config "Caddyfile" --adapter caddyfile *>> "logs\web.log"
+    cmd.exe /c "caddy.exe run --config Caddyfile --adapter caddyfile >> logs\web.log 2>&1"
 }
 exit $LASTEXITCODE

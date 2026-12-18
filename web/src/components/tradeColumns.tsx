@@ -120,6 +120,23 @@ export function tradeColumns(
       ),
     },
     {
+      // Setup from the journal — for MetaTrader syncs, the robot that placed the
+      // trade (order comment), or "Manual".
+      id: "setup_name",
+      accessorFn: (t) => t.setup_name ?? null,
+      header: "Robot",
+      meta: { label: "Robot", headerTitle: "Robot / setup that placed the trade", minWidth: 120 },
+      cell: (i) => {
+        const v = i.getValue<string | null>();
+        if (!v) return muted("-");
+        return (
+          <span className="block max-w-56 truncate" title={v}>
+            {v}
+          </span>
+        );
+      },
+    },
+    {
       id: "status",
       accessorFn: (row) => tradeStatus(row).label,
       header: "Status",
@@ -338,6 +355,25 @@ export function tradeColumns(
       },
     },
     {
+      // MAE shown as a loss: how far the open P&L went negative before the exit.
+      id: "mae",
+      accessorFn: (t) => t.mae ?? null,
+      header: "Drawdown",
+      sortUndefined: "last",
+      meta: {
+        align: "right",
+        label: "Drawdown",
+        headerTitle: "Max adverse excursion (MAE): the deepest open loss while the trade was open",
+        minWidth: 104,
+      },
+      cell: (i) => {
+        const v = i.getValue<number | null>();
+        if (v == null) return muted("-", "Not computed yet");
+        if (v === 0) return <MoneyCell value={0} currency={currency} fxRate={fxRate} />;
+        return <SignedMoneyCell value={-Math.abs(v)} currency={currency} fxRate={fxRate} />;
+      },
+    },
+    {
       accessorKey: "return_pct",
       header: "P&L %",
       meta: {
@@ -457,6 +493,7 @@ export const TRADE_SORT_COLUMNS: { id: string; label: string }[] = [
   { id: "opened_at", label: "Created At" },
   { id: "closed_at", label: "Close date" },
   { id: "symbol", label: "Symbol" },
+  { id: "setup_name", label: "Robot" },
   { id: "status", label: "Status" },
   { id: "direction", label: "Direction" },
   { id: "instrument_type", label: "Market" },
@@ -470,6 +507,7 @@ export const TRADE_SORT_COLUMNS: { id: string; label: string }[] = [
   { id: "time_in_trade_secs", label: "Hold" },
   { id: "fees_total", label: "Fees" },
   { id: "net_pnl", label: "P&L" },
+  { id: "mae", label: "Drawdown" },
   { id: "return_pct", label: "P&L %" },
   { id: "r_multiple", label: "R" },
 ];
@@ -477,6 +515,7 @@ export const TRADE_SORT_COLUMNS: { id: string; label: string }[] = [
 /** Hideable trade columns for the tablecn-style View button. */
 export const TRADE_VIEW_COLUMNS: { id: string; label: string }[] = [
   { id: "symbol", label: "Symbol" },
+  { id: "setup_name", label: "Robot" },
   { id: "status", label: "Status" },
   { id: "direction", label: "Direction" },
   { id: "instrument_type", label: "Market" },
@@ -490,6 +529,7 @@ export const TRADE_VIEW_COLUMNS: { id: string; label: string }[] = [
   { id: "time_in_trade_secs", label: "Hold" },
   { id: "fees_total", label: "Fees" },
   { id: "net_pnl", label: "P&L" },
+  { id: "mae", label: "Drawdown" },
   { id: "return_pct", label: "P&L %" },
   { id: "opened_at", label: "Created At" },
   { id: "closed_at", label: "Close date" },

@@ -28,6 +28,7 @@ const catalogLoaders: Record<AppLocale, () => Promise<CatalogModule>> = {
   "zh-HK": () => import("./locales/zh-HK/messages"),
   ja: () => import("./locales/ja/messages"),
   ko: () => import("./locales/ko/messages"),
+  "pt-BR": () => import("./locales/pt-BR/messages"),
 };
 
 i18n.load(DEFAULT_LOCALE, enMessages);

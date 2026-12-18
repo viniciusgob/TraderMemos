@@ -37,11 +37,20 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 	type pending struct {
 		tradeID string
 		ann     *TradeAnnotation
+		// existing: the trade was imported earlier; keep a setup already set.
+		existing bool
 	}
 	var pendingAnns []pending
 	// Journal lots where an earlier leg was skipped (already in DB). Skip the rest of
 	// that lot so a re-import does not insert an orphan avg-exit sell as an OPEN short.
 	skippedLots := map[string]bool{}
+	// Excursion-only annotations on fills that already exist: resolved to their
+	// trade after regroup, so a re-sync fills in MAE/MFE on earlier imports.
+	type skippedExcursion struct {
+		hash string
+		ann  *TradeAnnotation
+	}
+	var skippedExcursions []skippedExcursion
 
 	// One round trip answers the dedup question for the whole file. A fill
 	// repeated inside the file is a distinct fill (brokers split one order into
@@ -74,6 +83,9 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 		if _, exists := seen[hash]; exists {
 			if pe.LotKey != "" {
 				skippedLots[pe.LotKey] = true
+			}
+			if pe.Annotation.SyncOnly() {
+				skippedExcursions = append(skippedExcursions, skippedExcursion{hash: hash, ann: pe.Annotation})
 			}
 			res.Skipped++
 			continue
@@ -125,6 +137,18 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 		return res, fmt.Errorf("regroup trades after %d inserts: %w", res.Inserted, err)
 	}
 
+	for _, se := range skippedExcursions {
+		ex, err := q.GetExecutionByDedup(ctx, store.GetExecutionByDedupParams{AccountID: accountID, DedupHash: se.hash})
+		if err != nil {
+			continue
+		}
+		tradeID, err := q.GetTradeIDForExecution(ctx, ex.ID)
+		if err != nil {
+			continue
+		}
+		pendingAnns = append(pendingAnns, pending{tradeID: tradeID, ann: se.ann, existing: true})
+	}
+
 	if len(pendingAnns) > 0 {
 		cache, err := newAnnotationCache(ctx, q, userID)
 		if err != nil {
@@ -133,6 +157,13 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 		journals := make([]store.UpsertTradeJournalParams, 0, len(pendingAnns))
 		tagLinks := []store.SetTradeTagsParams{}
 		for _, p := range pendingAnns {
+			if p.existing && p.ann.SetupName != "" {
+				if cur, ok := cache.journals[p.tradeID]; ok && cur.SetupID.Valid {
+					keep := *p.ann
+					keep.SetupName = ""
+					p.ann = &keep
+				}
+			}
 			journal, links, err := prepareAnnotation(ctx, q, cache, userID, accountID, p.tradeID, p.ann)
 			if err != nil {
 				res.Errors = append(res.Errors, RowError{Row: 0, Message: "annotation: " + err.Error()})
@@ -271,6 +302,12 @@ func prepareAnnotation(
 		}
 		quality = cur.TradeQuality
 		mae, mfe = cur.Mae, cur.Mfe
+	}
+	if ann.Mae != nil {
+		mae = sql.NullFloat64{Float64: *ann.Mae, Valid: true}
+	}
+	if ann.Mfe != nil {
+		mfe = sql.NullFloat64{Float64: *ann.Mfe, Valid: true}
 	}
 
 	journal := store.UpsertTradeJournalParams{

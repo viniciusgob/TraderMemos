@@ -24,6 +24,7 @@ describe("locale", () => {
     expect(isAppLocale("zh-HK")).toBe(true);
     expect(isAppLocale("ja")).toBe(true);
     expect(isAppLocale("ko")).toBe(true);
+    expect(isAppLocale("pt-BR")).toBe(true);
     expect(isAppLocale("fr")).toBe(false);
   });
 
@@ -54,6 +55,6 @@ describe("locale", () => {
   });
 
   it("exposes all language options", () => {
-    expect(LOCALE_OPTIONS.map((o) => o.value)).toEqual(["en", "zh-HK", "ja", "ko"]);
+    expect(LOCALE_OPTIONS.map((o) => o.value)).toEqual(["en", "zh-HK", "ja", "ko", "pt-BR"]);
   });
 });

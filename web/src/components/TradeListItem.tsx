@@ -84,7 +84,7 @@ export interface TradeListItemProps {
 }
 
 /**
- * One trade as a list row, in three lines: identity and P&L, drawdown and robot,
+ * One trade as a list row, in three lines: identity and P&L, size, drawdown and robot,
  * then a quiet footer of market/date/hold/R and tags. Shared by the day drawer
  * and the mobile trade log, where the 19-column table can't fit; tap opens the
  * detail drawer for everything not shown here.
@@ -197,12 +197,20 @@ export function TradeListItem({
         </div>
 
         <div className="flex items-baseline justify-between gap-3 text-[14px] tabular-nums">
-          {/* Drawdown and the robot (setup) instead of entry → exit prices:
+          {/* Size, drawdown (red) and the robot (setup) instead of entry → exit prices:
               for MT5 robots, how deep the trade went matters more than where. */}
           <span className="flex min-w-0 items-baseline gap-1.5">
             <span className="shrink-0 whitespace-nowrap text-foreground">
-              <span className="text-muted-foreground">DD </span>
-              {tradeListDrawdown(money, trade, currency, fxRate) ?? "—"}
+              {trade.qty_opened.toFixed(trade.qty_opened % 1 === 0 ? 0 : 2)}
+              <span className="text-muted-foreground" aria-hidden>
+                {" · "}
+              </span>
+              <span
+                className={trade.mae ? "text-loss" : "text-muted-foreground"}
+                title="Drawdown (MAE)"
+              >
+                {tradeListDrawdown(money, trade, currency, fxRate) ?? "—"}
+              </span>
             </span>
             {trade.setup_name ? (
               <span

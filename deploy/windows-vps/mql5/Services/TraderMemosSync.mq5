@@ -20,7 +20,7 @@
 //+------------------------------------------------------------------+
 #property service
 #property copyright "TraderMemos"
-#property version   "1.10"
+#property version   "1.11"
 #property description "Sincroniza trades fechados e movimentações de caixa com o TraderMemos."
 
 input string InpApiUrl      = "http://127.0.0.1:8080"; // URL da API (sem /api/v1)
@@ -87,7 +87,7 @@ void LoadState(const long login, SyncState &st)
             if(k == "account_id")
                st.accountId = v;
             else
-               if(k == "excursion_done")
+               if(k == "excursion_v2")
                   st.excursionDone = (v == "1");
      }
    FileClose(h);
@@ -105,7 +105,7 @@ void SaveState(const long login, const SyncState &st)
    FileWriteString(h, "last_trade=" + IntegerToString((long)st.lastTrade) + "\r\n");
    FileWriteString(h, "last_cash=" + IntegerToString((long)st.lastCash) + "\r\n");
    FileWriteString(h, "account_id=" + st.accountId + "\r\n");
-   FileWriteString(h, "excursion_done=" + (st.excursionDone ? "1" : "0") + "\r\n");
+   FileWriteString(h, "excursion_v2=" + (st.excursionDone ? "1" : "0") + "\r\n");
    FileClose(h);
   }
 
@@ -557,93 +557,29 @@ int CollectRows(const datetime from, const datetime minLastOut, TradeRow &rows[]
 
 string RowsToCsv(const TradeRow &rows[])
   {
-   string csv = "position,symbol,side,quantity,open_time,open_price,close_time,close_price,commission,swap,multiplier,instrument_type\r\n";
+   string csv = "position,symbol,side,quantity,open_time,open_price,close_time,close_price,commission,swap,multiplier,instrument_type,mae,mfe\r\n";
    for(int i = 0; i < ArraySize(rows); i++)
+     {
+      string mae = "", mfe = "";
+      if(InpSyncExcursion)
+        {
+         double a, f;
+         Excursion(rows[i], a, f);
+         mae = Num(a, 2);
+         mfe = Num(f, 2);
+        }
       csv += IntegerToString(rows[i].pid) + "," + rows[i].sym + "," + rows[i].side + "," + Num(rows[i].vol, 2) + ","
              + MtTime(rows[i].openTime) + "," + Num(rows[i].openPrice, rows[i].digits + 2) + ","
              + MtTime(rows[i].closeTime) + "," + Num(rows[i].closePrice, rows[i].digits) + ","
              + Num(rows[i].comm, 4) + "," + Num(rows[i].swapfee, 4) + ","
-             + Num(rows[i].mult, 8) + "," + rows[i].itype + "\r\n";
-   return csv;
-  }
-
-bool UploadTrades(SyncState &st, const long login)
-  {
-   TradeRow rows[];
-   datetime from = (st.lastTrade > 0) ? st.lastTrade - 7 * 86400 : TimeCurrent() - (datetime)InpHistoryDays * 86400;
-   if(CollectRows(from, st.lastTrade, rows) == 0)
-      return true;
-
-   string mapping = "{\"symbol\":\"symbol\",\"side\":\"side\",\"quantity\":\"quantity\","
-                    "\"open_time\":\"open_time\",\"open_price\":\"open_price\","
-                    "\"close_time\":\"close_time\",\"close_price\":\"close_price\","
-                    "\"commission\":\"commission\",\"swap\":\"swap\","
-                    "\"multiplier\":\"multiplier\",\"instrument_type\":\"instrument_type\"}";
-   string boundary = "----TraderMemosSync" + IntegerToString(GetTickCount());
-   string b = "";
-   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"account_id\"\r\n\r\n" + st.accountId + "\r\n";
-   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"column_mapping\"\r\n\r\n" + mapping + "\r\n";
-   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"source_tz\"\r\n\r\n" + ServerTZ() + "\r\n";
-   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"mt5-"
-        + IntegerToString(login) + ".csv\"\r\nContent-Type: text/csv\r\n\r\n" + RowsToCsv(rows) + "\r\n";
-   b += "--" + boundary + "--\r\n";
-
-   uchar body[];
-   ToUtf8(b, body);
-   string resp;
-   int code = Http("POST", "/api/v1/imports/commit", "multipart/form-data; boundary=" + boundary, body, resp);
-   if(code != 200)
-     {
-      if(code > 0)
-         PrintFormat("TraderMemosSync: importação recusada (%d): %s", code, StringSubstr(resp, 0, 400));
-      return false;
+             + Num(rows[i].mult, 8) + "," + rows[i].itype + "," + mae + "," + mfe + "\r\n";
      }
-   PrintFormat("TraderMemosSync: %d linha(s) enviadas -> %d execuções novas, %d já existentes",
-               ArraySize(rows), (int)JsonInt(resp, "inserted"), (int)JsonInt(resp, "skipped"));
-   datetime maxClose = st.lastTrade;
-   for(int i = 0; i < ArraySize(rows); i++)
-      if(rows[i].posLastOut > maxClose)
-         maxClose = rows[i].posLastOut;
-   st.lastTrade = maxClose;
-
-   if(InpSyncExcursion)
-      SyncExcursions(st, rows, false);
-   return true;
+   return csv;
   }
 
 //+------------------------------------------------------------------+
 //| Drawdown (MAE) e pico (MFE) de cada trade, pelos ticks do MT5     |
 //+------------------------------------------------------------------+
-//--- número JSON; ok=false quando ausente ou null
-double JsonNumber(const string json, const string key, bool &ok)
-  {
-   ok = false;
-   string pat = "\"" + key + "\"";
-   int p = StringFind(json, pat);
-   if(p < 0)
-      return 0;
-   p = StringFind(json, ":", p + StringLen(pat));
-   if(p < 0)
-      return 0;
-   string rest = StringSubstr(json, p + 1, 32);
-   StringTrimLeft(rest);
-   if(StringLen(rest) == 0 || StringSubstr(rest, 0, 4) == "null" || StringGetCharacter(rest, 0) == '"')
-      return 0;
-   ok = true;
-   return StringToDouble(rest);
-  }
-
-//--- "2026-12-01T01:00:00Z" -> datetime (só a parte até os segundos)
-datetime IsoToTime(const string iso)
-  {
-   if(StringLen(iso) < 19)
-      return 0;
-   string s = StringSubstr(iso, 0, 19);
-   StringReplace(s, "-", ".");
-   StringReplace(s, "T", " ");
-   return StringToTime(s);
-  }
-
 //--- extremos do preço entre a entrada e a saída: ticks; se não houver, barras M1
 bool PriceExtremes(const TradeRow &r, double &worst, double &best)
   {
@@ -730,82 +666,75 @@ void Excursion(const TradeRow &r, double &mae, double &mfe)
    mfe = NormalizeDouble(favorable * r.vol * r.mult, 2);
   }
 
-//--- casa cada linha com o trade do TraderMemos e grava MAE/MFE
-//    onlyMissing=true: só trades ainda sem MAE (preenchimento dos antigos)
-int SyncExcursions(const SyncState &st, const TradeRow &rows[], const bool onlyMissing)
+//--- envia as linhas (CSV de posições, com MAE/MFE) para /imports/commit
+bool PostRows(const SyncState &st, const long login, const TradeRow &rows[], int &inserted, int &skipped)
   {
-   if(ArraySize(rows) == 0)
-      return 0;
+   inserted = 0;
+   skipped = 0;
+   string mapping = "{\"symbol\":\"symbol\",\"side\":\"side\",\"quantity\":\"quantity\","
+                    "\"open_time\":\"open_time\",\"open_price\":\"open_price\","
+                    "\"close_time\":\"close_time\",\"close_price\":\"close_price\","
+                    "\"commission\":\"commission\",\"swap\":\"swap\","
+                    "\"multiplier\":\"multiplier\",\"instrument_type\":\"instrument_type\"";
+   if(InpSyncExcursion)
+      mapping += ",\"mae\":\"mae\",\"mfe\":\"mfe\"";
+   mapping += "}";
+   string boundary = "----TraderMemosSync" + IntegerToString(GetTickCount());
+   string b = "";
+   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"account_id\"\r\n\r\n" + st.accountId + "\r\n";
+   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"column_mapping\"\r\n\r\n" + mapping + "\r\n";
+   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"source_tz\"\r\n\r\n" + ServerTZ() + "\r\n";
+   b += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"mt5-"
+        + IntegerToString(login) + ".csv\"\r\nContent-Type: text/csv\r\n\r\n" + RowsToCsv(rows) + "\r\n";
+   b += "--" + boundary + "--\r\n";
+
+   uchar body[];
+   ToUtf8(b, body);
    string resp;
-   if(HttpJson("GET", "/api/v1/trades?account_id=" + st.accountId, "", resp) != 200)
-      return 0;
-   string objs[];
-   int n = JsonObjects(resp, objs);
-   bool used[];
-   ArrayResize(used, ArraySize(rows));
-   ArrayInitialize(used, false);
-
-   int sent = 0;
-   for(int i = 0; i < n; i++)
+   int code = Http("POST", "/api/v1/imports/commit", "multipart/form-data; boundary=" + boundary, body, resp);
+   if(code != 200)
      {
-      if(JsonString(objs[i], "status") != "closed")
-         continue;
-      bool okMae, okQ, okE, okX;
-      JsonNumber(objs[i], "mae", okMae);
-      if(onlyMissing && okMae)
-         continue;
-      string id = JsonString(objs[i], "id");
-      string sym = JsonString(objs[i], "symbol");
-      double qty = JsonNumber(objs[i], "qty_opened", okQ);
-      double entry = JsonNumber(objs[i], "avg_entry_price", okE);
-      double exitPx = JsonNumber(objs[i], "avg_exit_price", okX);
-      if(id == "" || !okQ || !okE || !okX)
-         continue;
-      long dur = (long)(IsoToTime(JsonString(objs[i], "closed_at")) - IsoToTime(JsonString(objs[i], "opened_at")));
-
-      for(int k = 0; k < ArraySize(rows); k++)
-        {
-         if(used[k] || StringCompare(rows[k].sym, sym, false) != 0)
-            continue;
-         double tol = MathPow(10, -rows[k].digits);
-         if(MathAbs(rows[k].vol - qty) > 1e-6 || MathAbs(rows[k].openPrice - entry) > tol ||
-            MathAbs(rows[k].closePrice - exitPx) > tol)
-            continue;
-         if(MathAbs(dur - (long)(rows[k].closeTime - rows[k].openTime)) > 1)
-            continue;
-         used[k] = true;
-         double mae, mfe;
-         Excursion(rows[k], mae, mfe);
-         string body = "{\"mae\":" + Num(mae, 2) + ",\"mfe\":" + Num(mfe, 2) + "}";
-         uchar data[];
-         ToUtf8(body, data);
-         string r2;
-         // WebRequest só fala GET/POST de forma confiável: PATCH via X-HTTP-Method-Override
-         int code = Http("POST", "/api/v1/trades/" + id, "application/json", data, r2, "X-HTTP-Method-Override: PATCH\r\n");
-         if(code == 200)
-            sent++;
-         else
-            if(code > 0)
-              {
-               PrintFormat("TraderMemosSync: drawdown do trade %s recusado (%d): %s", id, code, StringSubstr(r2, 0, 200));
-               return sent;
-              }
-         break;
-        }
+      if(code > 0)
+         PrintFormat("TraderMemosSync: importação recusada (%d): %s", code, StringSubstr(resp, 0, 400));
+      return false;
      }
-   if(sent > 0)
-      PrintFormat("TraderMemosSync: drawdown (MAE/MFE) gravado em %d trade(s)", sent);
-   return sent;
+   inserted = (int)JsonInt(resp, "inserted");
+   skipped = (int)JsonInt(resp, "skipped");
+   return true;
   }
 
-//--- uma vez por conta: calcula o drawdown dos trades já sincronizados
-void BackfillExcursions(SyncState &st)
+bool UploadTrades(SyncState &st, const long login)
+  {
+   TradeRow rows[];
+   datetime from = (st.lastTrade > 0) ? st.lastTrade - 7 * 86400 : TimeCurrent() - (datetime)InpHistoryDays * 86400;
+   if(CollectRows(from, st.lastTrade, rows) == 0)
+      return true;
+   int inserted, skipped;
+   if(!PostRows(st, login, rows, inserted, skipped))
+      return false;
+   PrintFormat("TraderMemosSync: %d linha(s) enviadas -> %d execuções novas, %d já existentes",
+               ArraySize(rows), inserted, skipped);
+   datetime maxClose = st.lastTrade;
+   for(int i = 0; i < ArraySize(rows); i++)
+      if(rows[i].posLastOut > maxClose)
+         maxClose = rows[i].posLastOut;
+   st.lastTrade = maxClose;
+   return true;
+  }
+
+//--- uma vez por conta: reenvia o histórico já sincronizado com MAE/MFE.
+//    As execuções são duplicadas (ignoradas); o servidor grava só o drawdown.
+void BackfillExcursions(SyncState &st, const long login)
   {
    if(st.excursionDone || !InpSyncExcursion)
       return;
    TradeRow rows[];
    CollectRows(TimeCurrent() - (datetime)InpHistoryDays * 86400, 0, rows);
-   SyncExcursions(st, rows, true);
+   int inserted = 0, skipped = 0;
+   if(ArraySize(rows) > 0 && !PostRows(st, login, rows, inserted, skipped))
+      return; // tenta de novo na próxima rodada
+   if(ArraySize(rows) > 0)
+      PrintFormat("TraderMemosSync: drawdown (MAE/MFE) calculado para %d trade(s) já sincronizados", ArraySize(rows));
    st.excursionDone = true;
   }
 
@@ -910,7 +839,7 @@ void SyncOnce()
       st.excursionDone = false;
      }
    UploadTrades(st, login);
-   BackfillExcursions(st);
+   BackfillExcursions(st, login);
    if(InpSyncCash)
       UploadCash(st);
    SaveState(login, st);

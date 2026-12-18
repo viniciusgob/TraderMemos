@@ -35,6 +35,22 @@ type TradeAnnotation struct {
 	Emotion    string
 	Tags       []TagRef
 	Dividends  float64
+	// Excursion in money (>= 0): the deepest open loss (MAE) and best open
+	// profit (MFE) the trade reached, when the source can measure it (the
+	// MetaTrader sync computes them from broker ticks).
+	Mae *float64
+	Mfe *float64
+}
+
+// ExcursionOnly reports whether the annotation carries nothing but MAE/MFE.
+// Such annotations are also applied to trades whose fills were already
+// imported, so a re-sync can fill in excursion without touching the journal.
+func (a *TradeAnnotation) ExcursionOnly() bool {
+	if a == nil || (a.Mae == nil && a.Mfe == nil) {
+		return false
+	}
+	return a.Notes == "" && a.SetupName == "" && a.Confidence == nil && a.Target == nil &&
+		a.Stop == nil && a.Emotion == "" && len(a.Tags) == 0 && a.Dividends == 0
 }
 
 // TagRef is a tag to create/attach during journal import.

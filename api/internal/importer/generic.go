@@ -157,6 +157,7 @@ func (g *Generic) parseRoundTripRow(row map[string]string) ([]ParsedExecution, e
 	open.ExecutedAt = ts
 	open.InstrumentType = ParseInstrumentType(g.col(row, "instrument_type"), open.Symbol)
 	g.applyMultiplier(&open, row)
+	open.Annotation = g.excursionAnnotation(row)
 
 	commission := absFloat(g.col(row, "commission"))
 	swap := absFloat(g.col(row, "swap")) + absFloat(g.col(row, "fees"))
@@ -169,6 +170,7 @@ func (g *Generic) parseRoundTripRow(row map[string]string) ([]ParsedExecution, e
 		return []ParsedExecution{open}, nil
 	}
 	cls := open
+	cls.Annotation = nil // journal data belongs to the trade, keyed by its opening fill
 	cls.Side = flipSide(open.Side)
 	if cls.Price, err = parseMoney(closePrice); err != nil {
 		return nil, fmt.Errorf("invalid close price")
@@ -179,6 +181,24 @@ func (g *Generic) parseRoundTripRow(row map[string]string) ([]ParsedExecution, e
 	cls.Commission = commission
 	cls.Fees = swap
 	return []ParsedExecution{open, cls}, nil
+}
+
+// excursionAnnotation reads optional per-position MAE/MFE money columns
+// (mapped as "mae"/"mfe"); nil when the row carries neither.
+func (g *Generic) excursionAnnotation(row map[string]string) *TradeAnnotation {
+	var ann TradeAnnotation
+	for field, dst := range map[string]**float64{"mae": &ann.Mae, "mfe": &ann.Mfe} {
+		if raw := g.col(row, field); raw != "" {
+			if v, err := parseMoney(raw); err == nil {
+				v = math.Abs(v)
+				*dst = &v
+			}
+		}
+	}
+	if ann.Mae == nil && ann.Mfe == nil {
+		return nil
+	}
+	return &ann
 }
 
 func flipSide(side string) string {

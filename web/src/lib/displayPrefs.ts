@@ -15,6 +15,7 @@ export const DISPLAY_CURRENCIES = [
   "JPY",
   "AUD",
   "SGD",
+  "BRL",
 ] as const;
 
 export type DisplayCurrencyCode = (typeof DISPLAY_CURRENCIES)[number];

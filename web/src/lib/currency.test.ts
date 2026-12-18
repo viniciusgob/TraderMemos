@@ -8,6 +8,7 @@ describe("currencySymbol", () => {
     expect(currencySymbol("TWD")).toBe("NT$");
     expect(currencySymbol("AUD")).toBe("A$");
     expect(currencySymbol("SGD")).toBe("S$");
+    expect(currencySymbol("BRL")).toBe("R$");
   });
 
   it("keeps the yen pair distinguishable", () => {

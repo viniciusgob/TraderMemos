@@ -41,7 +41,9 @@ describe("formatters", () => {
   });
   it("formats compact signed money", () => {
     expect(fmtSignedMoneyCompact(1460, "USD", "en-US")).toBe("+$1.5K");
-    expect(fmtSignedMoneyCompact(-586, "USD", "en-US")).toBe("-$586");
+    expect(fmtSignedMoneyCompact(-586, "USD", "en-US")).toBe("-$586.00");
+    expect(fmtSignedMoneyCompact(0.41, "USD", "en-US")).toBe("+$0.41");
+    expect(fmtSignedMoneyCompact(0.41, "USD", "pt-BR")).toBe("+US$\u00a00,41");
   });
   it("renders short day labels for chart axes", () => {
     expect(fmtDayShort("2026-07-09T12:00:00Z", "en-US")).toBe("Jul 9");

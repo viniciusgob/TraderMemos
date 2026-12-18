@@ -97,7 +97,7 @@ describe("HeatCell", () => {
         </svg>
       </ReportsDisplayProvider>,
     );
-    expect(screen.getByText("+$200")).toBeInTheDocument();
+    expect(screen.getByText("+$200.00")).toBeInTheDocument();
   });
 
   it("shows a percentage of the denominator when unitMode is pct", () => {

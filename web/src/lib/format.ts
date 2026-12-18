@@ -46,11 +46,15 @@ export function fmtSignedMoney(v: number, currency: string, locale: string): str
   return v < 0 ? `-${s}` : `+${s}`;
 }
 
-/** Compact signed money for dense calendar / week cells, e.g. `+$1.5K`. */
+/**
+ * Signed money for dense calendar / week cells: full cents below 1,000
+ * (`+$0.41`, `-$586.00`), compact above (`+$1.5K`).
+ */
 export function fmtSignedMoneyCompact(v: number, currency: string, locale: string): string {
   const masked = maskedMoney();
   if (masked) return masked;
-  const s = fmtMoneyCompact(Math.abs(v), currency, locale);
+  const abs = Math.abs(v);
+  const s = abs < 1000 ? fmtMoney(abs, currency, locale) : fmtMoneyCompact(abs, currency, locale);
   if (v < 0) return `-${s}`;
   if (v > 0) return `+${s}`;
   return s;

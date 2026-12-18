@@ -11,7 +11,7 @@ import { Item, ItemContent, ItemTitle } from "./Item";
 import { Pill } from "./Pill";
 import { outlineSurfaceClass } from "./surface-styles";
 import { pnlColor } from "./theme-tokens";
-import { marketLabel, tradeNotional, tradeRMultiple, tradeStatus } from "./tradeColumns";
+import { marketLabel, tradeRMultiple, tradeStatus } from "./tradeColumns";
 import { useMoneyFormatters } from "@/lib/useMoneyFormatters";
 
 /** Tags beyond this get rolled into a "+N", as in the table's Tags column. */
@@ -53,18 +53,23 @@ export function tradeListMeta(trade: Trade, showDate = false): TradeMetaPart[] {
   return parts;
 }
 
-/** Price line: size at entry, then the exit once there is one. */
-export function tradeListPrices(
-  fmtMoney: (v: number, currency: string, locale: string) => string,
+/**
+ * Drawdown (MAE) as a loss, for the row's second line: how deep the open P&L
+ * went before the exit. Null until computed or synced from MetaTrader.
+ */
+export function tradeListDrawdown(
+  fmt: {
+    fmtMoney: (v: number, currency: string, locale: string) => string;
+    fmtSignedMoney: (v: number, currency: string, locale: string) => string;
+  },
   trade: Trade,
   currency: string,
   fxRate = 1,
-): string {
-  const locale = intlLocale();
-  const qty = trade.qty_opened.toFixed(trade.qty_opened % 1 === 0 ? 0 : 2);
-  const entry = fmtMoney(trade.avg_entry_price * fxRate, currency, locale);
-  if (trade.avg_exit_price == null) return `${qty} @ ${entry}`;
-  return `${qty} @ ${entry} → ${fmtMoney(trade.avg_exit_price * fxRate, currency, locale)}`;
+): string | null {
+  if (trade.mae == null) return null;
+  // No sign on a zero drawdown: "+$0.00" reads as a gain.
+  if (trade.mae === 0) return fmt.fmtMoney(0, currency, intlLocale());
+  return fmt.fmtSignedMoney(-Math.abs(trade.mae) * fxRate, currency, intlLocale());
 }
 
 export interface TradeListItemProps {
@@ -79,7 +84,7 @@ export interface TradeListItemProps {
 }
 
 /**
- * One trade as a list row, in three lines: identity and P&L, size and prices,
+ * One trade as a list row, in three lines: identity and P&L, size, drawdown and robot,
  * then a quiet footer of market/date/hold/R and tags. Shared by the day drawer
  * and the mobile trade log, where the 19-column table can't fit; tap opens the
  * detail drawer for everything not shown here.
@@ -92,7 +97,8 @@ export function TradeListItem({
   showDate = false,
   className,
 }: TradeListItemProps) {
-  const { fmtMoney, fmtSignedMoney } = useMoneyFormatters();
+  const money = useMoneyFormatters();
+  const { fmtSignedMoney } = money;
   const status = tradeStatus(trade);
   const dir = resolveTradeDirection({
     direction: trade.direction,
@@ -191,19 +197,29 @@ export function TradeListItem({
         </div>
 
         <div className="flex items-baseline justify-between gap-3 text-[14px] tabular-nums">
-          <span className="min-w-0 truncate text-foreground">
-            {tradeListPrices(fmtMoney, trade, currency, fxRate)}
-            {/* Position size, so an option's P&L reconciles: 1 contract moving
-                $0.18 is $18, not $0.18, and the ×100 is invisible otherwise. */}
-            <span className="text-muted-foreground @max-[19rem]/trade-row:hidden">
-              {" · "}
-              {fmtMoney(
-                tradeNotional(trade.qty_opened, trade.avg_entry_price, trade.instrument_type) *
-                  fxRate,
-                currency,
-                intlLocale(),
-              )}
+          {/* Size, drawdown (red) and the robot (setup) instead of entry → exit prices:
+              for MT5 robots, how deep the trade went matters more than where. */}
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="shrink-0 whitespace-nowrap text-foreground">
+              {trade.qty_opened.toFixed(trade.qty_opened % 1 === 0 ? 0 : 2)}
+              <span className="text-muted-foreground" aria-hidden>
+                {" · "}
+              </span>
+              <span
+                className={trade.mae ? "text-loss" : "text-muted-foreground"}
+                title="Drawdown (MAE)"
+              >
+                {tradeListDrawdown(money, trade, currency, fxRate) ?? "—"}
+              </span>
             </span>
+            {trade.setup_name ? (
+              <span
+                className="min-w-0 truncate text-[12px] text-muted-foreground"
+                title={trade.setup_name}
+              >
+                · {trade.setup_name}
+              </span>
+            ) : null}
           </span>
           {trade.return_pct != null && (
             // Muted, not a second green/red: one colored number per row keeps

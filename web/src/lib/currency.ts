@@ -8,6 +8,7 @@ const CURRENCY_ICONS: Record<DisplayCurrencyCode, LucideIcon> = {
   HKD: DollarSign,
   TWD: DollarSign,
   SGD: DollarSign,
+  BRL: DollarSign,
   AUD: DollarSign,
   CNY: JapaneseYen,
   JPY: JapaneseYen,
@@ -31,6 +32,7 @@ const CURRENCY_SYMBOLS: Record<DisplayCurrencyCode, string> = {
   JPY: "¥",
   AUD: "A$",
   SGD: "S$",
+  BRL: "R$",
 };
 
 /** Issuing region — the plain-language half of the code (`HKD` → Hong Kong). */
@@ -44,6 +46,7 @@ const CURRENCY_REGIONS: Record<DisplayCurrencyCode, string> = {
   JPY: "Japan",
   AUD: "Australia",
   SGD: "Singapore",
+  BRL: "Brazil",
 };
 
 function normalize(code: string): string {

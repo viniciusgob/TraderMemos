@@ -1,5 +1,5 @@
 import { ArrowRight, Plus, TrendingUp, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -13,6 +13,8 @@ import { AnnualGoalCard } from "@/components/AnnualGoalCard";
 import { DailyLossCard } from "@/components/DailyLossCard";
 import { PropStatusCard } from "@/components/PropStatusCard";
 import { Card } from "@/components/Card";
+import { CardsLayoutMenu } from "@/components/ReportsCardsMenu";
+import { HomePresetsMenu } from "@/components/HomePresetsMenu";
 import {
   ChartFrame,
   chartTheme,
@@ -46,6 +48,14 @@ import { fmtDayShort } from "@/lib/format";
 import { useMoneyFormatters } from "@/lib/useMoneyFormatters";
 import { intlLocale } from "@/lib/locale";
 import type { TradeStatusFilter } from "@/lib/tradeFilters";
+import { cn } from "@/lib/cn";
+import {
+  HOME_CARD_SPANS,
+  HOME_CARDS,
+  homeCardRows,
+  useHomeLayout,
+  visibleHomeCardIds,
+} from "@/lib/homeCards";
 
 export interface HomeViewProps {
   summaryLoading: boolean;
@@ -257,6 +267,10 @@ export function HomeView({
   const fxRate = rate ?? 1;
   const compact = useMediaQuery(COMPACT_VIEWPORT);
   const [range, setRange] = useState("30D");
+  const homeCards = useHomeLayout((s) => s.cards);
+  const setHomeCards = useHomeLayout((s) => s.setCards);
+  const resetHomeCards = useHomeLayout((s) => s.resetCards);
+  const visibleCards = visibleHomeCardIds(homeCards);
 
   const recentTrades = useMemo(() => trades.slice(0, HOME_RECENT_LIMIT), [trades]);
   const hasMoreTrades = trades.length > HOME_RECENT_LIMIT;
@@ -311,66 +325,113 @@ export function HomeView({
     </Button>
   );
 
-  return (
-    <Page className="min-h-[calc(100svh-52px)]">
-      {/* Asymmetric hero: tall equity + performance strip (Signal Terminal bento) */}
-      {/* The 320px floor lives on the row track, not as min-h on the container: a
-          min-height here makes the container definite and the single auto row stretches
-          to exactly fill it, capping the performance strip's taller content so it
-          spills out and overlaps the goal card below. minmax() floors without capping. */}
-      <div className="grid gap-4 lg:grid-cols-5 lg:grid-rows-[minmax(320px,auto)] lg:items-stretch">
-        <Card
-          title="Equity curve"
-          className="h-full lg:col-span-3"
-          fill
-          action={
-            <SegmentedControl
-              ariaLabel="Equity range"
-              options={RANGES}
-              value={range}
-              onChange={setRange}
-            />
-          }
-        >
-          {summaryLoading ? (
-            <Skeleton className="min-h-[160px] w-full flex-1" />
-          ) : summaryError ? (
-            <p className="text-xs text-destructive">Failed to load summary.</p>
-          ) : !summary ? null : (
-            <EquityCurveChart
-              equityLoading={equityLoading}
-              equityError={equityError}
-              equityPoints={equityPoints}
-              currency={currency}
-              fxRate={fxRate}
-              range={range}
+  const recentCard = (
+    <Card title="Recent trades" action={recentAction} flush>
+      {tradesLoading ? (
+        <TableSkeleton rows={5} columns={4} className="m-1" />
+      ) : tradesError ? (
+        <p className="p-4 text-xs text-destructive">Failed to load trades.</p>
+      ) : trades.length === 0 ? (
+        <EmptyState
+          title={tradeStatusFilter ? "No trades match this filter" : "No trades in this range"}
+          hint={tradeStatusFilter ? "Click the stat chip again to clear the filter." : undefined}
+        />
+      ) : (
+        <>
+          {/* Phone: the same list row the trade log uses — the wide table
+              can't fit, and 10 rows don't need virtualizing. */}
+          {compact ? (
+            <ItemGroup className="gap-2 px-4 pb-4">
+              {recentTrades.map((trade) => (
+                <TradeListItem
+                  key={trade.id}
+                  trade={trade}
+                  currency={currency}
+                  fxRate={fxRate}
+                  showDate
+                  onSelect={onSelectTrade}
+                />
+              ))}
+            </ItemGroup>
+          ) : (
+            <DataTable
+              columns={tradeColumns(
+                currency,
+                {
+                  onOpenDrawer: onSelectTrade,
+                  onOpenFullPage,
+                  onFilterSymbol,
+                  onDeleted,
+                },
+                fxRate,
+              )}
+              data={recentTrades}
+              onRowClick={onSelectTrade}
+              maxHeight={360}
             />
           )}
-        </Card>
+          <p className="shrink-0 py-2 text-center text-xs text-muted-foreground">
+            {hasMoreTrades
+              ? `Showing ${recentTrades.length} of ${trades.length} trades`
+              : `${trades.length} ${trades.length === 1 ? "trade" : "trades"}`}
+          </p>
+        </>
+      )}
+    </Card>
+  );
 
-        {summary && !summaryLoading && !summaryError ? (
-          <div className="min-h-[265px] lg:col-span-2">
-            <PerformanceStrip
-              summary={summary}
-              trades={baselineTrades}
-              currency={currency}
-              fxRate={fxRate}
-              tradeStatusFilter={tradeStatusFilter}
-              onToggleTradeStatus={onToggleTradeStatus}
-            />
-          </div>
-        ) : summaryLoading ? (
-          <div className="lg:col-span-2">
-            <CardSkeleton mediaClassName="h-[210px]" />
-          </div>
-        ) : null}
-      </div>
-
-      <DailyLossCard todayNetPnl={todayNetPnl} currency={currency} fxRate={fxRate} />
-
-      {/* Prop status tracks one funded account; hidden under a multi-account scope. */}
+  const blocks: Record<string, ReactNode> = {
+    equity: (
+      <Card
+        title="Equity curve"
+        className="h-full"
+        fill
+        action={
+          <SegmentedControl
+            ariaLabel="Equity range"
+            options={RANGES}
+            value={range}
+            onChange={setRange}
+          />
+        }
+      >
+        {summaryLoading ? (
+          <Skeleton className="min-h-[160px] w-full flex-1" />
+        ) : summaryError ? (
+          <p className="text-xs text-destructive">Failed to load summary.</p>
+        ) : !summary ? null : (
+          <EquityCurveChart
+            equityLoading={equityLoading}
+            equityError={equityError}
+            equityPoints={equityPoints}
+            currency={currency}
+            fxRate={fxRate}
+            range={range}
+          />
+        )}
+      </Card>
+    ),
+    performance:
+      summary && !summaryLoading && !summaryError ? (
+        <div className="min-h-[265px]">
+          <PerformanceStrip
+            summary={summary}
+            trades={baselineTrades}
+            currency={currency}
+            fxRate={fxRate}
+            tradeStatusFilter={tradeStatusFilter}
+            onToggleTradeStatus={onToggleTradeStatus}
+          />
+        </div>
+      ) : summaryLoading ? (
+        <CardSkeleton mediaClassName="h-[210px]" />
+      ) : null,
+    "daily-loss": <DailyLossCard todayNetPnl={todayNetPnl} currency={currency} fxRate={fxRate} />,
+    // Prop status tracks one funded account; hidden under a multi-account scope.
+    "prop-status": (
       <PropStatusCard accounts={accounts} selectedAccountId={soleAccountId(selectedAccountIds)} />
-
+    ),
+    "annual-goal": (
       <AnnualGoalCard
         year={goalYear}
         goalAmount={goalAmount}
@@ -383,8 +444,9 @@ export function HomeView({
         onSave={onSaveGoal}
         onClear={onClearGoal}
       />
-
-      {summary && !summaryLoading && !summaryError ? (
+    ),
+    insights:
+      summary && !summaryLoading && !summaryError ? (
         <HomeInsightBento
           summary={summary}
           trades={baselineTrades}
@@ -392,95 +454,85 @@ export function HomeView({
           fxRate={fxRate}
           maxDrawdown={maxDrawdown}
         />
-      ) : null}
-
+      ) : null,
+    accounts: (
       <HomeAccountContribution
         trades={baselineTrades}
         accounts={accounts}
         currency={currency}
         fxRate={fxRate}
       />
+    ),
+    breakdown: (
+      <HomeBreakdownChart
+        dim={breakdownDim}
+        onDimChange={onBreakdownDimChange}
+        breakdown={breakdown}
+        loading={breakdownLoading}
+        error={breakdownError}
+        currency={currency}
+        fxRate={fxRate}
+        onOpenReports={onOpenReports}
+      />
+    ),
+    calendar: (
+      <HomeMiniCalendar
+        year={calendarYear}
+        month={calendarMonth}
+        dailyPnl={dailyPnl}
+        dayRecords={dayRecords}
+        currency={currency}
+        fxRate={fxRate}
+        loading={dailyLoading}
+        error={dailyError}
+        onOpenCalendar={onOpenCalendar}
+      />
+    ),
+    "recent-trades": recentCard,
+  };
 
-      <div className="grid gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-3">
-          <HomeBreakdownChart
-            dim={breakdownDim}
-            onDimChange={onBreakdownDimChange}
-            breakdown={breakdown}
-            loading={breakdownLoading}
-            error={breakdownError}
-            currency={currency}
-            fxRate={fxRate}
-            onOpenReports={onOpenReports}
-          />
-        </div>
-        <div className="lg:col-span-2">
-          <HomeMiniCalendar
-            year={calendarYear}
-            month={calendarMonth}
-            dailyPnl={dailyPnl}
-            dayRecords={dayRecords}
-            currency={currency}
-            fxRate={fxRate}
-            loading={dailyLoading}
-            error={dailyError}
-            onOpenCalendar={onOpenCalendar}
-          />
-        </div>
+  return (
+    <Page className="min-h-[calc(100svh-52px)]">
+      <div className="-mb-2 flex justify-end gap-2">
+        <HomePresetsMenu />
+        <CardsLayoutMenu
+          defs={HOME_CARDS}
+          visible={visibleCards}
+          customized={homeCards !== undefined}
+          onChange={setHomeCards}
+          onReset={resetHomeCards}
+        />
       </div>
-
-      <Card title="Recent trades" action={recentAction} flush>
-        {tradesLoading ? (
-          <TableSkeleton rows={5} columns={4} className="m-1" />
-        ) : tradesError ? (
-          <p className="p-4 text-xs text-destructive">Failed to load trades.</p>
-        ) : trades.length === 0 ? (
-          <EmptyState
-            title={tradeStatusFilter ? "No trades match this filter" : "No trades in this range"}
-            hint={tradeStatusFilter ? "Click the stat chip again to clear the filter." : undefined}
-          />
-        ) : (
-          <>
-            {/* Phone: the same list row the trade log uses — the wide table
-                can't fit, and 10 rows don't need virtualizing. */}
-            {compact ? (
-              <ItemGroup className="gap-2 px-4 pb-4">
-                {recentTrades.map((trade) => (
-                  <TradeListItem
-                    key={trade.id}
-                    trade={trade}
-                    currency={currency}
-                    fxRate={fxRate}
-                    showDate
-                    onSelect={onSelectTrade}
-                  />
-                ))}
-              </ItemGroup>
-            ) : (
-              <DataTable
-                columns={tradeColumns(
-                  currency,
-                  {
-                    onOpenDrawer: onSelectTrade,
-                    onOpenFullPage,
-                    onFilterSymbol,
-                    onDeleted,
-                  },
-                  fxRate,
-                )}
-                data={recentTrades}
-                onRowClick={onSelectTrade}
-                maxHeight={360}
-              />
+      {homeCardRows(visibleCards).map((row) =>
+        row.length === 2 || HOME_CARD_SPANS[row[0]] ? (
+          // Bento blocks (Signal Terminal). The 320px floor lives on the row
+          // track, not as min-h on the container: a min-height there makes the
+          // single auto row stretch to exactly fill it, capping the taller block
+          // so it spills over the next one. minmax() floors without capping.
+          <div
+            key={row.join("+")}
+            className={cn(
+              "grid gap-4 lg:grid-rows-[minmax(320px,auto)] lg:items-stretch",
+              row.length === 2 && "lg:grid-cols-5",
             )}
-            <p className="shrink-0 py-2 text-center text-xs text-muted-foreground">
-              {hasMoreTrades
-                ? `Showing ${recentTrades.length} of ${trades.length} trades`
-                : `${trades.length} ${trades.length === 1 ? "trade" : "trades"}`}
-            </p>
-          </>
-        )}
-      </Card>
+          >
+            {row.map((id) => (
+              <div
+                key={id}
+                className={cn(
+                  "min-w-0",
+                  row.length === 2 &&
+                    (HOME_CARD_SPANS[id] === "wide" ? "lg:col-span-3" : "lg:col-span-2"),
+                )}
+              >
+                {blocks[id]}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Fragment key={row[0]}>{blocks[row[0]]}</Fragment>
+        ),
+      )}
     </Page>
   );
 }

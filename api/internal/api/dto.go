@@ -83,6 +83,9 @@ type tradeDTO struct {
 	// the trade table can show a drawdown column without a detail fetch.
 	Mae *float64 `json:"mae,omitempty"`
 	Mfe *float64 `json:"mfe,omitempty"`
+	// Name of the journal setup (for MetaTrader syncs, the robot that placed
+	// the trade), so the table can show it without a playbook fetch.
+	SetupName *string `json:"setup_name,omitempty"`
 }
 
 func toTradeDTO(t store.Trade, tags []store.Tag) tradeDTO {

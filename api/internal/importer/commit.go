@@ -37,6 +37,8 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 	type pending struct {
 		tradeID string
 		ann     *TradeAnnotation
+		// existing: the trade was imported earlier; keep a setup already set.
+		existing bool
 	}
 	var pendingAnns []pending
 	// Journal lots where an earlier leg was skipped (already in DB). Skip the rest of
@@ -82,7 +84,7 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 			if pe.LotKey != "" {
 				skippedLots[pe.LotKey] = true
 			}
-			if pe.Annotation.ExcursionOnly() {
+			if pe.Annotation.SyncOnly() {
 				skippedExcursions = append(skippedExcursions, skippedExcursion{hash: hash, ann: pe.Annotation})
 			}
 			res.Skipped++
@@ -144,7 +146,7 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 		if err != nil {
 			continue
 		}
-		pendingAnns = append(pendingAnns, pending{tradeID: tradeID, ann: se.ann})
+		pendingAnns = append(pendingAnns, pending{tradeID: tradeID, ann: se.ann, existing: true})
 	}
 
 	if len(pendingAnns) > 0 {
@@ -155,6 +157,13 @@ func Commit(ctx context.Context, q store.Querier, userID, accountID string, batc
 		journals := make([]store.UpsertTradeJournalParams, 0, len(pendingAnns))
 		tagLinks := []store.SetTradeTagsParams{}
 		for _, p := range pendingAnns {
+			if p.existing && p.ann.SetupName != "" {
+				if cur, ok := cache.journals[p.tradeID]; ok && cur.SetupID.Valid {
+					keep := *p.ann
+					keep.SetupName = ""
+					p.ann = &keep
+				}
+			}
 			journal, links, err := prepareAnnotation(ctx, q, cache, userID, accountID, p.tradeID, p.ann)
 			if err != nil {
 				res.Errors = append(res.Errors, RowError{Row: 0, Message: "annotation: " + err.Error()})

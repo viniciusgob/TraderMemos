@@ -120,6 +120,23 @@ export function tradeColumns(
       ),
     },
     {
+      // Setup from the journal — for MetaTrader syncs, the robot that placed the
+      // trade (order comment), or "Manual".
+      id: "setup_name",
+      accessorFn: (t) => t.setup_name ?? null,
+      header: "Robot",
+      meta: { label: "Robot", headerTitle: "Robot / setup that placed the trade", minWidth: 120 },
+      cell: (i) => {
+        const v = i.getValue<string | null>();
+        if (!v) return muted("-");
+        return (
+          <span className="block max-w-56 truncate" title={v}>
+            {v}
+          </span>
+        );
+      },
+    },
+    {
       id: "status",
       accessorFn: (row) => tradeStatus(row).label,
       header: "Status",
@@ -476,6 +493,7 @@ export const TRADE_SORT_COLUMNS: { id: string; label: string }[] = [
   { id: "opened_at", label: "Created At" },
   { id: "closed_at", label: "Close date" },
   { id: "symbol", label: "Symbol" },
+  { id: "setup_name", label: "Robot" },
   { id: "status", label: "Status" },
   { id: "direction", label: "Direction" },
   { id: "instrument_type", label: "Market" },
@@ -497,6 +515,7 @@ export const TRADE_SORT_COLUMNS: { id: string; label: string }[] = [
 /** Hideable trade columns for the tablecn-style View button. */
 export const TRADE_VIEW_COLUMNS: { id: string; label: string }[] = [
   { id: "symbol", label: "Symbol" },
+  { id: "setup_name", label: "Robot" },
   { id: "status", label: "Status" },
   { id: "direction", label: "Direction" },
   { id: "instrument_type", label: "Market" },

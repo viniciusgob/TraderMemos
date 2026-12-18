@@ -344,6 +344,14 @@ func (s *Server) decorateTrades(ctx context.Context, uid string, rows []store.Tr
 	if err != nil {
 		return nil, Fail(http.StatusInternalServerError, "internal", "could not load journals", nil)
 	}
+	setups, err := s.deps.Store.ListSetups(ctx, uid)
+	if err != nil {
+		return nil, Fail(http.StatusInternalServerError, "internal", "could not load setups", nil)
+	}
+	setupNames := make(map[string]string, len(setups))
+	for _, st := range setups {
+		setupNames[st.ID] = st.Name
+	}
 	journalByTrade := make(map[string]store.TradeJournal, len(journals))
 	for _, j := range journals {
 		journalByTrade[j.TradeID] = j
@@ -384,6 +392,9 @@ func (s *Server) decorateTrades(ctx context.Context, uid string, rows []store.Tr
 			if j.SetupID.Valid {
 				setupID := j.SetupID.String
 				dto.SetupID = &setupID
+				if name, ok := setupNames[setupID]; ok {
+					dto.SetupName = &name
+				}
 			}
 			dto.EmotionalState = j.EmotionalState
 			dto.Confidence = iptr(j.Confidence)

@@ -12,6 +12,8 @@
 //| - Reenvios são seguros: a API descarta execuções duplicadas.      |
 //| - Drawdown (MAE) e pico (MFE) de cada trade calculados pelos      |
 //|   ticks da corretora e gravados no diário do trade.              |
+//| - O robô (comentário da ordem de entrada) vira o Setup do trade;  |
+//|   sem comentário: "EA #<mágico>" ou "Manual".                     |
 //|                                                                  |
 //| Instalação: copie para MQL5\Services, compile no MetaEditor,      |
 //| libere a URL em Ferramentas > Opções > Expert Advisors >          |
@@ -20,7 +22,7 @@
 //+------------------------------------------------------------------+
 #property service
 #property copyright "TraderMemos"
-#property version   "1.11"
+#property version   "1.20"
 #property description "Sincroniza trades fechados e movimentações de caixa com o TraderMemos."
 
 input string InpApiUrl      = "http://127.0.0.1:8080"; // URL da API (sem /api/v1)
@@ -31,6 +33,7 @@ input string InpServerTZ    = "auto";                  // Fuso do servidor: auto
 input string InpAccountName = "";                      // Nome da conta (vazio = MT5 <login> · <servidor>)
 input bool   InpSyncCash    = true;                    // Enviar depósitos, saques e ajustes
 input bool   InpSyncExcursion = true;                  // Calcular drawdown (MAE/MFE) pelos ticks
+input bool   InpSyncRobot     = true;                  // Enviar o robô (comentário da ordem) como Setup
 
 #define STATE_DIR "TraderMemosSync"
 
@@ -87,7 +90,7 @@ void LoadState(const long login, SyncState &st)
             if(k == "account_id")
                st.accountId = v;
             else
-               if(k == "excursion_v2")
+               if(k == "history_v3")
                   st.excursionDone = (v == "1");
      }
    FileClose(h);
@@ -105,7 +108,7 @@ void SaveState(const long login, const SyncState &st)
    FileWriteString(h, "last_trade=" + IntegerToString((long)st.lastTrade) + "\r\n");
    FileWriteString(h, "last_cash=" + IntegerToString((long)st.lastCash) + "\r\n");
    FileWriteString(h, "account_id=" + st.accountId + "\r\n");
-   FileWriteString(h, "excursion_v2=" + (st.excursionDone ? "1" : "0") + "\r\n");
+   FileWriteString(h, "history_v3=" + (st.excursionDone ? "1" : "0") + "\r\n");
    FileClose(h);
   }
 
@@ -416,6 +419,7 @@ struct TradeRow
    long              openMsc;
    long              closeMsc;
    datetime          posLastOut;  // último fechamento da posição inteira
+   string            robot;       // comentário da entrada, "EA #mágico" ou "Manual"
   };
 
 //--- posições totalmente fechadas, com algum fechamento depois de minLastOut
@@ -459,6 +463,8 @@ int CollectRows(const datetime from, const datetime minLastOut, TradeRow &rows[]
       double inVol = 0, inValue = 0, comm = 0, swap = 0, fee = 0, outVolTotal = 0;
       datetime openTime = 0, lastOut = 0;
       long openMsc = 0;
+      string robot = "";
+      long magic = 0;
       double outVol[], outPrice[], outProfit[];
       datetime outTime[];
       long outMsc[];
@@ -487,6 +493,8 @@ int CollectRows(const datetime from, const datetime minLastOut, TradeRow &rows[]
               {
                openTime = tm;
                openMsc = msc;
+               robot = HistoryDealGetString(t, DEAL_COMMENT);
+               magic = HistoryDealGetInteger(t, DEAL_MAGIC);
               }
             inVol += vol;
             inValue += vol * price;
@@ -519,6 +527,10 @@ int CollectRows(const datetime from, const datetime minLastOut, TradeRow &rows[]
       double tickMult = TickMultiplier(sym);
       string itype = InstrumentType(sym);
       double dir = (side == "buy") ? 1.0 : -1.0;
+      StringTrimLeft(robot);
+      StringTrimRight(robot);
+      if(robot == "")
+         robot = (magic != 0) ? "EA #" + IntegerToString(magic) : "Manual";
 
       for(int k = 0; k < ArraySize(outVol); k++)
         {
@@ -550,14 +562,25 @@ int CollectRows(const datetime from, const datetime minLastOut, TradeRow &rows[]
          rows[n].openMsc = openMsc;
          rows[n].closeMsc = outMsc[k];
          rows[n].posLastOut = lastOut;
+         rows[n].robot = robot;
         }
      }
    return ArraySize(rows);
   }
 
+//--- campo CSV: entre aspas quando tem vírgula, aspas ou quebra de linha
+string CsvField(const string v)
+  {
+   if(StringFind(v, ",") < 0 && StringFind(v, "\"") < 0 && StringFind(v, "\n") < 0 && StringFind(v, "\r") < 0)
+      return v;
+   string e = v;
+   StringReplace(e, "\"", "\"\"");
+   return "\"" + e + "\"";
+  }
+
 string RowsToCsv(const TradeRow &rows[])
   {
-   string csv = "position,symbol,side,quantity,open_time,open_price,close_time,close_price,commission,swap,multiplier,instrument_type,mae,mfe\r\n";
+   string csv = "position,symbol,side,quantity,open_time,open_price,close_time,close_price,commission,swap,multiplier,instrument_type,mae,mfe,setup\r\n";
    for(int i = 0; i < ArraySize(rows); i++)
      {
       string mae = "", mfe = "";
@@ -572,7 +595,7 @@ string RowsToCsv(const TradeRow &rows[])
              + MtTime(rows[i].openTime) + "," + Num(rows[i].openPrice, rows[i].digits + 2) + ","
              + MtTime(rows[i].closeTime) + "," + Num(rows[i].closePrice, rows[i].digits) + ","
              + Num(rows[i].comm, 4) + "," + Num(rows[i].swapfee, 4) + ","
-             + Num(rows[i].mult, 8) + "," + rows[i].itype + "," + mae + "," + mfe + "\r\n";
+             + Num(rows[i].mult, 8) + "," + rows[i].itype + "," + mae + "," + mfe + "," + (InpSyncRobot ? CsvField(rows[i].robot) : "") + "\r\n";
      }
    return csv;
   }
@@ -678,6 +701,8 @@ bool PostRows(const SyncState &st, const long login, const TradeRow &rows[], int
                     "\"multiplier\":\"multiplier\",\"instrument_type\":\"instrument_type\"";
    if(InpSyncExcursion)
       mapping += ",\"mae\":\"mae\",\"mfe\":\"mfe\"";
+   if(InpSyncRobot)
+      mapping += ",\"setup\":\"setup\"";
    mapping += "}";
    string boundary = "----TraderMemosSync" + IntegerToString(GetTickCount());
    string b = "";
@@ -726,7 +751,7 @@ bool UploadTrades(SyncState &st, const long login)
 //    As execuções são duplicadas (ignoradas); o servidor grava só o drawdown.
 void BackfillExcursions(SyncState &st, const long login)
   {
-   if(st.excursionDone || !InpSyncExcursion)
+   if(st.excursionDone || (!InpSyncExcursion && !InpSyncRobot))
       return;
    TradeRow rows[];
    CollectRows(TimeCurrent() - (datetime)InpHistoryDays * 86400, 0, rows);
@@ -734,7 +759,7 @@ void BackfillExcursions(SyncState &st, const long login)
    if(ArraySize(rows) > 0 && !PostRows(st, login, rows, inserted, skipped))
       return; // tenta de novo na próxima rodada
    if(ArraySize(rows) > 0)
-      PrintFormat("TraderMemosSync: drawdown (MAE/MFE) calculado para %d trade(s) já sincronizados", ArraySize(rows));
+      PrintFormat("TraderMemosSync: drawdown e robô atualizados em %d trade(s) já sincronizados", ArraySize(rows));
    st.excursionDone = true;
   }
 

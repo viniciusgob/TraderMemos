@@ -42,14 +42,16 @@ type TradeAnnotation struct {
 	Mfe *float64
 }
 
-// ExcursionOnly reports whether the annotation carries nothing but MAE/MFE.
-// Such annotations are also applied to trades whose fills were already
-// imported, so a re-sync can fill in excursion without touching the journal.
-func (a *TradeAnnotation) ExcursionOnly() bool {
-	if a == nil || (a.Mae == nil && a.Mfe == nil) {
+// SyncOnly reports whether the annotation carries only what a platform sync
+// measures — MAE/MFE and the setup (the MetaTrader robot that placed the
+// trade). Such annotations are also applied to trades whose fills were already
+// imported, so a re-sync fills them in on earlier imports. A setup the user
+// already chose is kept; notes and every other journal field are untouched.
+func (a *TradeAnnotation) SyncOnly() bool {
+	if a == nil || (a.Mae == nil && a.Mfe == nil && a.SetupName == "") {
 		return false
 	}
-	return a.Notes == "" && a.SetupName == "" && a.Confidence == nil && a.Target == nil &&
+	return a.Notes == "" && a.Confidence == nil && a.Target == nil &&
 		a.Stop == nil && a.Emotion == "" && len(a.Tags) == 0 && a.Dividends == 0
 }
 

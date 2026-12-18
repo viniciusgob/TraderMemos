@@ -35,14 +35,25 @@ func TestCommitRoundTripExcursion(t *testing.T) {
 		"open_time": "open_time", "open_price": "open_price",
 		"close_time": "close_time", "close_price": "close_price",
 		"multiplier": "multiplier", "instrument_type": "instrument_type",
-		"mae": "mae", "mfe": "mfe",
+		"mae": "mae", "mfe": "mfe", "setup": "setup",
 	}
+	setupName := func(tradeID string) string {
+		j, err := q.GetTradeJournal(ctx, store.GetTradeJournalParams{TradeID: tradeID, UserID: u.ID})
+		if err != nil || !j.SetupID.Valid {
+			return ""
+		}
+		st, err := q.GetSetup(ctx, store.GetSetupParams{ID: j.SetupID.String, UserID: u.ID})
+		require.NoError(t, err)
+		return st.Name
+	}
+	robot := ""
 	row := func(mae, mfe string) []map[string]string {
 		return []map[string]string{{
 			"symbol": "XAUUSDm", "side": "sell", "quantity": "0.01",
 			"open_time": "2026.12.18 00:41:01", "open_price": "3688.11",
 			"close_time": "2026.12.18 00:42:21", "close_price": "3687.92",
 			"multiplier": "100", "instrument_type": "forex", "mae": mae, "mfe": mfe,
+			"setup": robot,
 		}}
 	}
 	journalFor := func() store.TradeJournal {
@@ -71,7 +82,9 @@ func TestCommitRoundTripExcursion(t *testing.T) {
 		TradeID: trades[0].ID, UserID: u.ID, Notes: "nota do usuario",
 	}))
 
-	// 2) Re-send with excursion: fills are duplicates, MAE/MFE land on the trade.
+	// 2) Re-send with excursion and robot: fills are duplicates, MAE/MFE and
+	// the robot (setup) land on the trade.
+	robot = "Mavrik Scalper"
 	parsed = importer.NewGeneric(mapping).WithSourceTZ("UTC").ParseRows(row("1.23", "-0.40"))
 	res, err = importer.Commit(ctx, q, u.ID, acc.ID, sql.NullString{}, parsed)
 	require.NoError(t, err)
@@ -83,6 +96,15 @@ func TestCommitRoundTripExcursion(t *testing.T) {
 	require.InDelta(t, 1.23, j.Mae.Float64, 1e-9)
 	require.InDelta(t, 0.40, j.Mfe.Float64, 1e-9) // magnitude
 	require.Equal(t, "nota do usuario", j.Notes)
+	require.Equal(t, "Mavrik Scalper", setupName(trades[0].ID))
+
+	// A setup the user picked survives a later re-sync naming another robot.
+	robot = "Outro Robo"
+	parsed = importer.NewGeneric(mapping).WithSourceTZ("UTC").ParseRows(row("1.23", "0.40"))
+	_, err = importer.Commit(ctx, q, u.ID, acc.ID, sql.NullString{}, parsed)
+	require.NoError(t, err)
+	require.Equal(t, "Mavrik Scalper", setupName(trades[0].ID))
+	robot = "Manual"
 
 	// 3) A fresh trade imported with excursion gets it on first insert.
 	rows := row("2.5", "0.7")
@@ -102,6 +124,7 @@ func TestCommitRoundTripExcursion(t *testing.T) {
 		if err == nil && jj.Mae.Valid && jj.Mae.Float64 == 2.5 {
 			found = true
 			require.InDelta(t, 0.7, jj.Mfe.Float64, 1e-9)
+			require.Equal(t, "Manual", setupName(tr.ID))
 		}
 	}
 	require.True(t, found, "new trade should carry its MAE")

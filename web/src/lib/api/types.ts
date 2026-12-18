@@ -274,6 +274,8 @@ export interface Trade {
    *  profit (MFE) while the trade was open. Null until computed or synced. */
   mae?: number | null;
   mfe?: number | null;
+  /** Journal setup name; for MetaTrader syncs, the robot (order comment). */
+  setup_name?: string | null;
   /** call/put from fills when instrument_type is option */
   option_right?: string | null;
   option_strike?: string | null;

@@ -157,7 +157,7 @@ func (g *Generic) parseRoundTripRow(row map[string]string) ([]ParsedExecution, e
 	open.ExecutedAt = ts
 	open.InstrumentType = ParseInstrumentType(g.col(row, "instrument_type"), open.Symbol)
 	g.applyMultiplier(&open, row)
-	open.Annotation = g.excursionAnnotation(row)
+	open.Annotation = g.syncAnnotation(row)
 
 	commission := absFloat(g.col(row, "commission"))
 	swap := absFloat(g.col(row, "swap")) + absFloat(g.col(row, "fees"))
@@ -183,10 +183,12 @@ func (g *Generic) parseRoundTripRow(row map[string]string) ([]ParsedExecution, e
 	return []ParsedExecution{open, cls}, nil
 }
 
-// excursionAnnotation reads optional per-position MAE/MFE money columns
-// (mapped as "mae"/"mfe"); nil when the row carries neither.
-func (g *Generic) excursionAnnotation(row map[string]string) *TradeAnnotation {
+// syncAnnotation reads optional per-position columns a platform sync can fill:
+// MAE/MFE money (mapped as "mae"/"mfe") and the setup name ("setup" — the
+// MetaTrader robot). nil when the row carries none of them.
+func (g *Generic) syncAnnotation(row map[string]string) *TradeAnnotation {
 	var ann TradeAnnotation
+	ann.SetupName = strings.TrimSpace(g.col(row, "setup"))
 	for field, dst := range map[string]**float64{"mae": &ann.Mae, "mfe": &ann.Mfe} {
 		if raw := g.col(row, field); raw != "" {
 			if v, err := parseMoney(raw); err == nil {
@@ -195,7 +197,7 @@ func (g *Generic) excursionAnnotation(row map[string]string) *TradeAnnotation {
 			}
 		}
 	}
-	if ann.Mae == nil && ann.Mfe == nil {
+	if ann.Mae == nil && ann.Mfe == nil && ann.SetupName == "" {
 		return nil
 	}
 	return &ann

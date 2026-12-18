@@ -1,37 +1,65 @@
 import { Check, ChevronDown, ChevronUp, LayoutGrid } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { defaultCardIds, REPORT_CARDS, type ReportsTab } from "@/lib/reportCards";
+import { REPORT_CARDS, type ReportsTab } from "@/lib/reportCards";
 import { useReportsView, visibleCardIds } from "@/lib/reportsView";
 import { filterChipClass } from "./field-styles";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
-/**
- * Per-tab card visibility + order editor. Order is expressed as the visible
- * list itself: hidden cards drop to the bottom and re-append on show.
- */
+export interface CardsLayoutMenuProps {
+  /** Every card in default order. */
+  defs: { id: string; label: string }[];
+  /** Visible ids, in display order. */
+  visible: string[];
+  /** True when the layout differs from the default (shows Reset). */
+  customized: boolean;
+  onChange: (ids: string[]) => void;
+  onReset: () => void;
+  heading?: string;
+  className?: string;
+}
+
+/** Per-tab card visibility + order editor bound to the Reports store. */
 export function ReportsCardsMenu({ tab }: { tab: ReportsTab }) {
-  const [open, setOpen] = useState(false);
   const cards = useReportsView((s) => s.cards);
   const setTabCards = useReportsView((s) => s.setTabCards);
   const resetTabCards = useReportsView((s) => s.resetTabCards);
+  return (
+    <CardsLayoutMenu
+      defs={REPORT_CARDS[tab]}
+      visible={visibleCardIds(cards, tab)}
+      customized={cards[tab] !== undefined}
+      onChange={(ids) => setTabCards(tab, ids)}
+      onReset={() => resetTabCards(tab)}
+      heading="Cards on this tab"
+    />
+  );
+}
 
-  const defs = REPORT_CARDS[tab];
+/**
+ * Card visibility + order editor. Order is expressed as the visible list
+ * itself: hidden cards drop to the bottom and re-append on show.
+ */
+export function CardsLayoutMenu({
+  defs,
+  visible,
+  customized,
+  onChange,
+  onReset,
+  heading = "Cards on this page",
+  className,
+}: CardsLayoutMenuProps) {
+  const [open, setOpen] = useState(false);
   const labels = new Map(defs.map((d) => [d.id, d.label]));
-  const visible = visibleCardIds(cards, tab);
-  const hidden = defaultCardIds(tab).filter((id) => !visible.includes(id));
-  const customized = cards[tab] !== undefined;
+  const hidden = defs.map((d) => d.id).filter((id) => !visible.includes(id));
 
   const toggle = (id: string) => {
     if (visible.includes(id)) {
       if (visible.length <= 1) return;
-      setTabCards(
-        tab,
-        visible.filter((v) => v !== id),
-      );
+      onChange(visible.filter((v) => v !== id));
     } else {
-      setTabCards(tab, [...visible, id]);
+      onChange([...visible, id]);
     }
   };
 
@@ -42,7 +70,7 @@ export function ReportsCardsMenu({ tab }: { tab: ReportsTab }) {
     const next = [...visible];
     next[index] = next[target];
     next[target] = id;
-    setTabCards(tab, next);
+    onChange(next);
   };
 
   const row = (id: string, isVisible: boolean, index: number) => (
@@ -100,15 +128,18 @@ export function ReportsCardsMenu({ tab }: { tab: ReportsTab }) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label="Customize cards"
-        className={cn(filterChipClass, "cursor-pointer", (open || customized) && "bg-accent")}
+        className={cn(
+          filterChipClass,
+          "cursor-pointer",
+          (open || customized) && "bg-accent",
+          className,
+        )}
       >
         <LayoutGrid size={14} strokeWidth={1.75} className="shrink-0 text-muted-foreground" />
         Cards
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-1.5">
-        <p className="px-2 pt-1 pb-1.5 text-[11px] font-medium text-muted-foreground">
-          Cards on this tab
-        </p>
+        <p className="px-2 pt-1 pb-1.5 text-[11px] font-medium text-muted-foreground">{heading}</p>
         <div className="flex flex-col">
           {visible.map((id, i) => row(id, true, i))}
           {hidden.map((id) => row(id, false, -1))}
@@ -120,7 +151,7 @@ export function ReportsCardsMenu({ tab }: { tab: ReportsTab }) {
               variant="ghost"
               size="xs"
               className="w-full justify-start text-muted-foreground"
-              onClick={() => resetTabCards(tab)}
+              onClick={onReset}
             >
               Reset to default
             </Button>

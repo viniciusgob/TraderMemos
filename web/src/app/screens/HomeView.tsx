@@ -14,6 +14,7 @@ import { DailyLossCard } from "@/components/DailyLossCard";
 import { PropStatusCard } from "@/components/PropStatusCard";
 import { Card } from "@/components/Card";
 import { CardsLayoutMenu } from "@/components/ReportsCardsMenu";
+import { HomePresetsMenu } from "@/components/HomePresetsMenu";
 import {
   ChartFrame,
   chartTheme,
@@ -492,7 +493,8 @@ export function HomeView({
 
   return (
     <Page className="min-h-[calc(100svh-52px)]">
-      <div className="-mb-2 flex justify-end">
+      <div className="-mb-2 flex justify-end gap-2">
+        <HomePresetsMenu />
         <CardsLayoutMenu
           defs={HOME_CARDS}
           visible={visibleCards}

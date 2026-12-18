@@ -13,6 +13,11 @@ vi.mock("../../components/Toast", () => ({
   useToastManager: () => ({ add: vi.fn<(...args: any[]) => any>() }),
 }));
 
+// Saved views read the server preferences query; covered in homePresets.test.
+vi.mock("../../components/HomePresetsMenu", () => ({
+  HomePresetsMenu: () => null,
+}));
+
 vi.mock("../../lib/hooks/useTradeDetail", () => ({
   useDeleteTrade: () => ({
     mutateAsync: vi.fn<(...args: any[]) => any>(),

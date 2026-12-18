@@ -74,8 +74,12 @@ export function homeCardRows(ids: string[]): string[][] {
 interface HomeLayoutState {
   /** Ordered visible ids; undefined = all blocks, default order. */
   cards?: string[];
+  /** Last applied saved view — highlighted in the switcher. */
+  activePresetId?: string;
   setCards: (ids: string[]) => void;
   resetCards: () => void;
+  applyLayout: (cards: string[] | undefined, presetId?: string) => void;
+  setActivePreset: (id?: string) => void;
 }
 
 export const useHomeLayout = create<HomeLayoutState>()(
@@ -84,6 +88,12 @@ export const useHomeLayout = create<HomeLayoutState>()(
       cards: undefined,
       setCards: (ids) => set({ cards: sanitizeHomeCardIds(ids) }),
       resetCards: () => set({ cards: undefined }),
+      applyLayout: (cards, presetId) =>
+        set({
+          cards: cards === undefined ? undefined : sanitizeHomeCardIds(cards),
+          activePresetId: presetId,
+        }),
+      setActivePreset: (activePresetId) => set({ activePresetId }),
     }),
     { name: "tm_home_view" },
   ),

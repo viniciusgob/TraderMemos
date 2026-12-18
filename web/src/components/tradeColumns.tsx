@@ -338,6 +338,25 @@ export function tradeColumns(
       },
     },
     {
+      // MAE shown as a loss: how far the open P&L went negative before the exit.
+      id: "mae",
+      accessorFn: (t) => t.mae ?? null,
+      header: "Drawdown",
+      sortUndefined: "last",
+      meta: {
+        align: "right",
+        label: "Drawdown",
+        headerTitle: "Max adverse excursion (MAE): the deepest open loss while the trade was open",
+        minWidth: 104,
+      },
+      cell: (i) => {
+        const v = i.getValue<number | null>();
+        if (v == null) return muted("-", "Not computed yet");
+        if (v === 0) return <MoneyCell value={0} currency={currency} fxRate={fxRate} />;
+        return <SignedMoneyCell value={-Math.abs(v)} currency={currency} fxRate={fxRate} />;
+      },
+    },
+    {
       accessorKey: "return_pct",
       header: "P&L %",
       meta: {
@@ -470,6 +489,7 @@ export const TRADE_SORT_COLUMNS: { id: string; label: string }[] = [
   { id: "time_in_trade_secs", label: "Hold" },
   { id: "fees_total", label: "Fees" },
   { id: "net_pnl", label: "P&L" },
+  { id: "mae", label: "Drawdown" },
   { id: "return_pct", label: "P&L %" },
   { id: "r_multiple", label: "R" },
 ];
@@ -490,6 +510,7 @@ export const TRADE_VIEW_COLUMNS: { id: string; label: string }[] = [
   { id: "time_in_trade_secs", label: "Hold" },
   { id: "fees_total", label: "Fees" },
   { id: "net_pnl", label: "P&L" },
+  { id: "mae", label: "Drawdown" },
   { id: "return_pct", label: "P&L %" },
   { id: "opened_at", label: "Created At" },
   { id: "closed_at", label: "Close date" },

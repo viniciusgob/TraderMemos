@@ -388,6 +388,8 @@ func (s *Server) decorateTrades(ctx context.Context, uid string, rows []store.Tr
 			dto.EmotionalState = j.EmotionalState
 			dto.Confidence = iptr(j.Confidence)
 			dto.TradeQuality = iptr(j.TradeQuality)
+			dto.Mae = fptr(j.Mae)
+			dto.Mfe = fptr(j.Mfe)
 		}
 		out = append(out, dto)
 	}

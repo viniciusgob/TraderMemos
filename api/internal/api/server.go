@@ -86,6 +86,10 @@ func New(deps Deps) *Server {
 	// of going to a separate gommon logger.
 	e.Logger = lg
 	e.HTTPErrorHandler = errorHandler
+	// POST + X-HTTP-Method-Override lets clients limited to GET/POST (MQL5's
+	// WebRequest in MetaTrader) reach PATCH/PUT/DELETE routes. Header-only, so
+	// a cross-site HTML form cannot trigger it.
+	e.Pre(middleware.MethodOverride())
 	e.Use(middleware.RequestID())
 	// Bind the request id into the logger handlers reach through c.Logger(),
 	// so a warning raised deep in a handler ties back to the request line

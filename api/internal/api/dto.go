@@ -78,6 +78,11 @@ type tradeDTO struct {
 	EmotionalState string  `json:"emotional_state,omitempty"`
 	Confidence     *int64  `json:"confidence,omitempty"`
 	TradeQuality   *int64  `json:"trade_quality,omitempty"`
+	// Excursion from the journal (money, >= 0): how far the trade went against
+	// (MAE) and in favor of (MFE) the entry while open. List rows carry them so
+	// the trade table can show a drawdown column without a detail fetch.
+	Mae *float64 `json:"mae,omitempty"`
+	Mfe *float64 `json:"mfe,omitempty"`
 }
 
 func toTradeDTO(t store.Trade, tags []store.Tag) tradeDTO {

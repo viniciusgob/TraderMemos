@@ -270,6 +270,10 @@ export interface Trade {
   notes: string;
   tags: Tag[];
   initial_risk?: number | null;
+  /** Journal excursion (money, >= 0): deepest open loss (MAE) and best open
+   *  profit (MFE) while the trade was open. Null until computed or synced. */
+  mae?: number | null;
+  mfe?: number | null;
   /** call/put from fills when instrument_type is option */
   option_right?: string | null;
   option_strike?: string | null;
